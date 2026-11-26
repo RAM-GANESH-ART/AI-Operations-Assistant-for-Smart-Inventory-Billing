@@ -176,7 +176,7 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
             <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
-          ML Model: LightGBM Tweedie (LGBM-TWEEDIE-V2) · Test MAE: 23.12 · Val R²: 0.417 · UCI Retail
+          ML Model: LightGBM B2C Tweedie (LGBM-B2C-TWEEDIE-V2) · Test R²: 0.671 · Test MAE: 13.52 · UCI Retail B2C
         </div>
       </div>
 
