@@ -37,13 +37,18 @@ ml_model = {}
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Load ML model once at server startup; release on shutdown."""
-    model_path = MODELS_DIR / "optimized_random_forest_demand_model.joblib"
+    lgbm_path = MODELS_DIR / "optimized_demand_model_lgbm.joblib"
+    rf_path = MODELS_DIR / "optimized_random_forest_demand_model.joblib"
+    model_path = lgbm_path if lgbm_path.exists() else rf_path
+
     if model_path.exists():
         artifact = joblib.load(model_path)
         ml_model["model"] = artifact["model"]
         ml_model["features"] = artifact["feature_columns"]
-        print(f"[STARTUP] Loaded ML model from {model_path.name}")
-        print(f"[STARTUP] Feature columns: {artifact['feature_columns']}")
+        ml_model["model_version"] = artifact.get("model_version", "RF-DEPTH-10")
+        ml_model["fallback_stats"] = artifact.get("fallback_stats", {})
+        print(f"[STARTUP] Loaded ML model ({ml_model['model_version']}) from {model_path.name}")
+        print(f"[STARTUP] Feature count: {len(ml_model['features'])}")
     else:
         print(f"[STARTUP] WARNING: Model file not found at {model_path}")
         print("[STARTUP] Forecast endpoint will use Level 0 fallback (18.3150)")

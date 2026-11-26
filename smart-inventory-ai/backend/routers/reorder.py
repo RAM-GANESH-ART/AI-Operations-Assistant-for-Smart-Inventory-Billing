@@ -101,8 +101,9 @@ def get_reorder_recommendations(
                 from routers.forecast import _build_features
                 features = _build_features(item.stock_code, ml_model["features"])
                 if features is not None:
-                    import numpy as np
-                    predicted = float(ml_model["model"].predict(np.array([features]))[0])
+                    import pandas as pd
+                    feature_df = pd.DataFrame([features], columns=ml_model["features"])
+                    predicted = float(ml_model["model"].predict(feature_df)[0])
                     predicted = max(0.0, predicted)
             except Exception:
                 predicted = None
