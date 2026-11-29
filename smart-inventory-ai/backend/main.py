@@ -83,13 +83,14 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 # Register routers
 # ---------------------------------------------------------------------------
-from routers import products, forecast, reorder, billing, dashboard  # noqa: E402
+from routers import products, forecast, reorder, billing, dashboard, reports  # noqa: E402
 
 app.include_router(products.router, prefix="/api", tags=["Products & Inventory"])
 app.include_router(forecast.router, prefix="/api", tags=["Demand Forecasting"])
 app.include_router(reorder.router, prefix="/api", tags=["Reorder Recommendations"])
 app.include_router(billing.router, prefix="/api", tags=["Billing & Checkout"])
 app.include_router(dashboard.router, prefix="/api", tags=["Dashboard"])
+app.include_router(reports.router, prefix="/api", tags=["Reports & Analytics"])
 
 
 @app.get("/", tags=["Health"])

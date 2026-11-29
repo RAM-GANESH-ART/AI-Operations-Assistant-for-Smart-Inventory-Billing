@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Chart, LineController, BarController, DoughnutController, LineElement, BarElement, ArcElement, PointElement, LinearScale, CategoryScale, Tooltip, Legend } from 'chart.js';
-import { Product } from '../types';
+import { api } from '../services/api';
+import { Product, ReportsAnalyticsResponse } from '../types';
 
 Chart.register(LineController, BarController, DoughnutController, LineElement, BarElement, ArcElement, PointElement, LinearScale, CategoryScale, Tooltip, Legend);
+
+const CATEGORY_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#ef4444'];
 
 interface ReportsScreenProps {
   products: Product[];
@@ -13,6 +16,8 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
   const [viewMode, setViewMode] = useState<'interactive' | 'static'>('interactive');
   const [timeframe, setTimeframe] = useState<string>('30');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [analytics, setAnalytics] = useState<ReportsAnalyticsResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
 
   const dailyTrendRef = useRef<HTMLCanvasElement>(null);
   const donutRef = useRef<HTMLCanvasElement>(null);
@@ -23,9 +28,27 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
   const charts = useRef<Record<string, Chart | null>>({});
 
   useEffect(() => {
-    if (viewMode !== 'interactive') return;
+    let mounted = true;
+    setLoading(true);
+    api
+      .getReportsAnalytics({ timeframe, category: categoryFilter })
+      .then((res) => {
+        if (mounted) setAnalytics(res);
+      })
+      .catch((err: any) => {
+        if (mounted) onShowToast(err.message || 'Failed to load reports analytics', 'error');
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [timeframe, categoryFilter, products]);
 
-    // Destroy existing
+  useEffect(() => {
+    if (viewMode !== 'interactive' || !analytics) return;
+
     Object.values(charts.current).forEach((c) => c?.destroy());
     charts.current = {};
 
@@ -33,18 +56,14 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
     if (dailyTrendRef.current) {
       const ctx = dailyTrendRef.current.getContext('2d');
       if (ctx) {
-        const days = Array.from({ length: 14 }, (_, i) => `Nov ${11 + i}`);
-        const revenue = [28000, 31000, 27500, 36000, 42000, 39000, 34000, 38000, 41000, 46000, 43000, 49000, 47500, 52000];
-        const units = [450, 480, 420, 560, 640, 590, 510, 580, 620, 710, 650, 740, 710, 790];
-
         charts.current.dailyTrend = new Chart(ctx, {
           type: 'line',
           data: {
-            labels: days,
+            labels: analytics.daily_trend.map((d) => d.label),
             datasets: [
               {
                 label: 'Revenue (₹)',
-                data: revenue,
+                data: analytics.daily_trend.map((d) => d.revenue),
                 borderColor: '#3b82f6',
                 backgroundColor: 'rgba(59,130,246,0.1)',
                 fill: true,
@@ -53,7 +72,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
               },
               {
                 label: 'Units Sold',
-                data: units,
+                data: analytics.daily_trend.map((d) => d.units),
                 borderColor: '#10b981',
                 borderDash: [4, 4],
                 tension: 0.35,
@@ -70,26 +89,27 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
             },
             scales: {
               x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#94a3b8' } },
-              y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
-              y1: { position: 'right', grid: { display: false }, ticks: { color: '#34d399' } },
+              y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
+              y1: { beginAtZero: true, position: 'right', grid: { display: false }, ticks: { color: '#34d399' } },
             },
           },
         });
       }
     }
 
-    // 2. Category Donut
+    // 2. Category Revenue Donut
     if (donutRef.current) {
       const ctx = donutRef.current.getContext('2d');
       if (ctx) {
+        const cats = analytics.category_revenue;
         charts.current.donut = new Chart(ctx, {
           type: 'doughnut',
           data: {
-            labels: ['Grocery', 'Dairy', 'Beverages', 'Snacks', 'Personal Care'],
+            labels: cats.map((c) => c.category),
             datasets: [
               {
-                data: [42, 24, 18, 11, 5],
-                backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'],
+                data: cats.map((c) => c.revenue),
+                backgroundColor: cats.map((_, idx) => CATEGORY_COLORS[idx % CATEGORY_COLORS.length]),
                 borderColor: '#141c2b',
                 borderWidth: 2,
               },
@@ -101,25 +121,34 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
             cutout: '65%',
             plugins: {
               legend: { display: false },
-              tooltip: { backgroundColor: '#0f172a', callbacks: { label: (c) => ` ${c.label}: ${c.parsed}%` } },
+              tooltip: {
+                backgroundColor: '#0f172a',
+                callbacks: {
+                  label: (c) => {
+                    const item = cats[c.dataIndex];
+                    return ` ${item.category}: ₹${item.revenue.toLocaleString('en-IN')} (${item.share_pct}%)`;
+                  },
+                },
+              },
             },
           },
         });
       }
     }
 
-    // 3. Top Items Bar
+    // 3. Top 5 Items Bar
     if (topItemsRef.current) {
       const ctx = topItemsRef.current.getContext('2d');
       if (ctx) {
+        const top5 = analytics.top_items.slice(0, 5);
         charts.current.topItems = new Chart(ctx, {
           type: 'bar',
           data: {
-            labels: ['Assorted Colour Bird', 'Heart Holder', 'Cake Stand', 'Jumbo Bag Red', 'Tea Towels'],
+            labels: top5.map((t) => (t.product_name.length > 22 ? t.product_name.slice(0, 20) + '…' : t.product_name)),
             datasets: [
               {
                 label: 'Revenue (₹)',
-                data: [48000, 39500, 34200, 31000, 27500],
+                data: top5.map((t) => t.revenue),
                 backgroundColor: 'rgba(99, 102, 241, 0.85)',
                 borderRadius: 6,
               },
@@ -129,9 +158,18 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
             indexAxis: 'y',
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#0f172a',
+                callbacks: {
+                  title: (items) => top5[items[0].dataIndex]?.product_name || '',
+                  label: (c) => ` ₹${Number(c.parsed.x).toLocaleString('en-IN')}`,
+                },
+              },
+            },
             scales: {
-              x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
+              x: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
               y: { grid: { display: false }, ticks: { color: '#cbd5e1', font: { size: 10 } } },
             },
           },
@@ -146,11 +184,11 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
         charts.current.dow = new Chart(ctx, {
           type: 'bar',
           data: {
-            labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+            labels: analytics.day_of_week.map((d) => d.day),
             datasets: [
               {
-                label: 'Volume',
-                data: [320, 290, 340, 390, 480, 680, 720],
+                label: 'Units Sold',
+                data: analytics.day_of_week.map((d) => d.units),
                 backgroundColor: 'rgba(59, 130, 246, 0.85)',
                 borderRadius: 6,
               },
@@ -162,7 +200,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
             plugins: { legend: { display: false } },
             scales: {
               x: { grid: { display: false }, ticks: { color: '#94a3b8' } },
-              y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
+              y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
             },
           },
         });
@@ -173,13 +211,14 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
     if (riskRef.current) {
       const ctx = riskRef.current.getContext('2d');
       if (ctx) {
+        const h = analytics.inventory_health;
         charts.current.risk = new Chart(ctx, {
           type: 'doughnut',
           data: {
-            labels: ['Safe Buffer', 'Low Stock', 'Stockout Risk'],
+            labels: ['Healthy Buffer', 'Low Stock', 'Stockout Risk'],
             datasets: [
               {
-                data: [78, 16, 6],
+                data: [h.healthy_count, h.low_stock_count, h.critical_count],
                 backgroundColor: ['#10b981', '#f59e0b', '#ef4444'],
                 borderColor: '#141c2b',
                 borderWidth: 2,
@@ -190,7 +229,13 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
             responsive: true,
             maintainAspectRatio: false,
             cutout: '60%',
-            plugins: { legend: { display: false } },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#0f172a',
+                callbacks: { label: (c) => ` ${c.label}: ${c.parsed} SKUs` },
+              },
+            },
           },
         });
       }
@@ -200,7 +245,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
       Object.values(charts.current).forEach((c) => c?.destroy());
       charts.current = {};
     };
-  }, [viewMode]);
+  }, [viewMode, analytics]);
 
   const handlePrint = () => {
     window.print();
@@ -212,7 +257,9 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
         <div>
           <h1>Data Visualization &amp; Reports</h1>
           <p className="screen-subtitle">
-            Comprehensive analytics powered by 1.46M sales records and ML forecast models
+            {analytics
+              ? `Live PostgreSQL store analytics (${analytics.start_date} to ${analytics.end_date}) • ${analytics.total_units.toLocaleString('en-IN')} units sold`
+              : 'Real-time store analytics powered by PostgreSQL and LightGBM forecast models'}
           </p>
         </div>
         <div className="dv-toolbar" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
@@ -283,7 +330,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
               }}
             >
               <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: 'var(--green)', boxShadow: '0 0 8px var(--green)' }}></span>
-              Live Sales Sync Active
+              {loading ? 'Refreshing PostgreSQL…' : 'Live PostgreSQL Sync Active'}
             </span>
           </div>
 
@@ -294,7 +341,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
                 <div>
                   <span className="card-title">Daily Sales Trend &amp; Revenue Dynamics</span>
                   <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginLeft: '8px' }}>
-                    (Aggregated from 1.46M transactions database)
+                    (PostgreSQL daily store ledger • ₹{(analytics?.total_revenue ?? 0).toLocaleString('en-IN')})
                   </span>
                 </div>
                 <div className="chart-legend">
@@ -314,7 +361,9 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
                 <canvas ref={donutRef} id="donutCanvas"></canvas>
               </div>
               <div className="donut-total" style={{ textAlign: 'center', marginTop: '10px' }}>
-                <span id="donut-total-val" style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '15px' }}>₹1,47,233</span>{' '}
+                <span id="donut-total-val" style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '15px' }}>
+                  ₹{(analytics?.store_total_revenue ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                </span>{' '}
                 <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Total Store Sales</span>
               </div>
             </div>
@@ -352,15 +401,19 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ products, onShowTo
                     <tr>
                       <th>Product</th>
                       <th>Category</th>
+                      <th>Units</th>
                       <th>Revenue</th>
                     </tr>
                   </thead>
                   <tbody id="top-products-rev-body">
-                    {products.slice(0, 6).map((p) => (
-                      <tr key={p.stock_code}>
-                        <td style={{ fontWeight: 600 }}>{p.product_name}</td>
-                        <td style={{ color: 'var(--text-secondary)' }}>{p.category || 'General'}</td>
-                        <td style={{ fontWeight: 700, color: '#34d399' }}>₹{(p.unit_price * (p.sold || 45)).toFixed(2)}</td>
+                    {(analytics?.top_items ?? []).slice(0, 6).map((item) => (
+                      <tr key={item.stock_code}>
+                        <td style={{ fontWeight: 600 }}>{item.product_name}</td>
+                        <td style={{ color: 'var(--text-secondary)' }}>{item.category || 'General'}</td>
+                        <td>{item.units_sold}</td>
+                        <td style={{ fontWeight: 700, color: '#34d399' }}>
+                          ₹{item.revenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

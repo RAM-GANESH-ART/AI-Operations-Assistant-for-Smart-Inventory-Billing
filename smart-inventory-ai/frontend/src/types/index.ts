@@ -42,6 +42,12 @@ export interface ProductDetail extends Product {
   updated_at: string;
 }
 
+export interface DailySeriesPoint {
+  date: string;
+  label: string;
+  value: number;
+}
+
 export interface ForecastResponse {
   stock_code: string;
   product_name: string;
@@ -50,9 +56,74 @@ export interface ForecastResponse {
   is_fallback: boolean;
   fallback_reason?: string | null;
   average_daily_demand: number;
+  historical_avg_daily?: number;
   unit_price: number;
   current_stock: number;
   available_stock: number;
+  past_7_days?: DailySeriesPoint[];
+  forecast_7_days?: DailySeriesPoint[];
+}
+
+export interface TopForecastItem {
+  stock_code: string;
+  product_name: string;
+  category?: string | null;
+  available_stock: number;
+  unit_price: number;
+  predicted_demand_7day: number;
+  risk: string;
+}
+
+export interface TopForecastResponse {
+  model_version: string;
+  items: TopForecastItem[];
+}
+
+export interface ReportsDailyTrendPoint {
+  date: string;
+  label: string;
+  revenue: number;
+  units: number;
+}
+
+export interface ReportsCategoryRevenueItem {
+  category: string;
+  revenue: number;
+  units: number;
+  share_pct: number;
+}
+
+export interface ReportsTopRevenueItem {
+  stock_code: string;
+  product_name: string;
+  category?: string | null;
+  units_sold: number;
+  revenue: number;
+}
+
+export interface ReportsWeekdayItem {
+  day: string;
+  units: number;
+  revenue: number;
+}
+
+export interface ReportsAnalyticsResponse {
+  timeframe: string;
+  category: string;
+  start_date: string;
+  end_date: string;
+  total_revenue: number;
+  total_units: number;
+  store_total_revenue: number;
+  daily_trend: ReportsDailyTrendPoint[];
+  category_revenue: ReportsCategoryRevenueItem[];
+  top_items: ReportsTopRevenueItem[];
+  day_of_week: ReportsWeekdayItem[];
+  inventory_health: {
+    healthy_count: number;
+    low_stock_count: number;
+    critical_count: number;
+  };
 }
 
 export type StockStatus =

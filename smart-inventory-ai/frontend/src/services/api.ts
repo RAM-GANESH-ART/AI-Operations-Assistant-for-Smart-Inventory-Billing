@@ -7,6 +7,8 @@ import {
   ProductDetail,
   ProductListResponse,
   ReorderListResponse,
+  ReportsAnalyticsResponse,
+  TopForecastResponse,
 } from '../types';
 
 const API_BASE = '/api';
@@ -72,6 +74,23 @@ export const api = {
   async getForecast(stockCode: string): Promise<ForecastResponse> {
     const res = await fetch(`${API_BASE}/forecast/${encodeURIComponent(stockCode)}`);
     return handleResponse<ForecastResponse>(res);
+  },
+
+  async getTopForecasts(limit = 10): Promise<TopForecastResponse> {
+    const res = await fetch(`${API_BASE}/forecast-top?limit=${limit}`);
+    return handleResponse<TopForecastResponse>(res);
+  },
+
+  // Reports & Analytics
+  async getReportsAnalytics(params?: {
+    timeframe?: string;
+    category?: string;
+  }): Promise<ReportsAnalyticsResponse> {
+    const query = new URLSearchParams();
+    if (params?.timeframe) query.append('timeframe', params.timeframe);
+    if (params?.category) query.append('category', params.category);
+    const res = await fetch(`${API_BASE}/reports/analytics?${query.toString()}`);
+    return handleResponse<ReportsAnalyticsResponse>(res);
   },
 
   // Reorder Recommendations

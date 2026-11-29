@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Chart, LineController, LineElement, PointElement, LinearScale, CategoryScale, Tooltip, Legend } from 'chart.js';
 import { api } from '../services/api';
-import { ForecastResponse, Product } from '../types';
+import { ForecastResponse, Product, TopForecastItem } from '../types';
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Tooltip, Legend);
 
@@ -18,8 +18,14 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
   onSelectSku,
   onShowToast,
 }) => {
-  const [sku, setSku] = useState<string>(selectedSku || '10002');
+  const resolvedInitialSku =
+    selectedSku && (products.length === 0 || products.some((p) => p.stock_code === selectedSku))
+      ? selectedSku
+      : products[0]?.stock_code || 'BK101';
+
+  const [sku, setSku] = useState<string>(resolvedInitialSku);
   const [forecast, setForecast] = useState<ForecastResponse | null>(null);
+  const [topForecasts, setTopForecasts] = useState<TopForecastItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
@@ -42,10 +48,31 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
   };
 
   useEffect(() => {
-    fetchForecast(selectedSku || '10002');
-  }, [selectedSku]);
+    const targetSku =
+      selectedSku && (products.length === 0 || products.some((p) => p.stock_code === selectedSku))
+        ? selectedSku
+        : products[0]?.stock_code || selectedSku;
+    if (targetSku) {
+      fetchForecast(targetSku);
+    }
+  }, [selectedSku, products.length]);
 
-  // Render Line Chart
+  useEffect(() => {
+    let mounted = true;
+    api
+      .getTopForecasts(10)
+      .then((res) => {
+        if (mounted) setTopForecasts(res.items);
+      })
+      .catch((err) => {
+        console.error('Failed to fetch top ML forecasts', err);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [products]);
+
+  // Render Line Chart from real PostgreSQL historical sales & real LightGBM daily breakdown
   useEffect(() => {
     if (!forecast || !chartRef.current) return;
 
@@ -57,36 +84,24 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
     const ctx = chartRef.current.getContext('2d');
     if (!ctx) return;
 
-    const avg = forecast.average_daily_demand || 12;
-    const pred7 = forecast.predicted_demand_7day || 85;
-    const dailyPred = pred7 / 7;
+    const pastSeries = forecast.past_7_days ?? [];
+    const futureSeries = forecast.forecast_7_days ?? [];
 
-    // Past 7 Days actual simulation + Next 7 days ML forecast
-    const pastLabels = ['D-7', 'D-6', 'D-5', 'D-4', 'D-3', 'D-2', 'Yesterday'];
-    const futureLabels = ['Day 1', 'Day 2', 'Day 3', 'Day 4', 'Day 5', 'Day 6', 'Day 7'];
-    const allLabels = [...pastLabels, ...futureLabels];
-
-    const pastData = [
-      Math.round(avg * 0.9),
-      Math.round(avg * 1.1),
-      Math.round(avg * 0.95),
-      Math.round(avg * 1.05),
-      Math.round(avg * 1.2),
-      Math.round(avg * 1.15),
-      Math.round(avg),
-      null, null, null, null, null, null, null,
+    const allLabels = [
+      ...pastSeries.map((p) => p.label),
+      ...futureSeries.map((f) => f.label),
     ];
 
-    const futureData = [
-      null, null, null, null, null, null,
-      Math.round(avg),
-      Math.round(dailyPred * 0.95),
-      Math.round(dailyPred * 1.02),
-      Math.round(dailyPred * 1.08),
-      Math.round(dailyPred * 1.15),
-      Math.round(dailyPred * 1.2),
-      Math.round(dailyPred * 1.1),
-      Math.round(dailyPred * 1.05),
+    const pastData: (number | null)[] = [
+      ...pastSeries.map((p) => p.value),
+      ...Array(futureSeries.length).fill(null),
+    ];
+
+    const lastPastValue = pastSeries.length > 0 ? pastSeries[pastSeries.length - 1].value : null;
+    const futureData: (number | null)[] = [
+      ...Array(Math.max(0, pastSeries.length - 1)).fill(null),
+      ...(pastSeries.length > 0 ? [lastPastValue] : []),
+      ...futureSeries.map((f) => f.value),
     ];
 
     chartInstance.current = new Chart(ctx, {
@@ -127,7 +142,7 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
             borderColor: '#1e293b',
             borderWidth: 1,
             callbacks: {
-              label: (c) => ` ${c.dataset.label}: ${c.parsed.y} units`,
+              label: (c) => ` ${c.dataset.label}: ${Number(c.parsed.y).toFixed(1)} units`,
             },
           },
         },
@@ -137,6 +152,7 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
             ticks: { color: '#94a3b8', font: { size: 10 } },
           },
           y: {
+            beginAtZero: true,
             grid: { color: 'rgba(255,255,255,0.05)' },
             ticks: { color: '#94a3b8', font: { size: 11 } },
           },
@@ -157,10 +173,11 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
     );
   });
 
-  const currentStock = forecast?.available_stock ?? 45;
-  const predDemand = forecast?.predicted_demand_7day ?? 60;
-  const histAvg = forecast?.average_daily_demand ?? 8.5;
-  const trendPct = Math.round(((predDemand / 7 - histAvg) / (histAvg || 1)) * 100);
+  const currentStock = forecast?.available_stock ?? 0;
+  const predDemand = forecast?.predicted_demand_7day ?? 0;
+  const histAvg = forecast?.historical_avg_daily ?? 0;
+  const hasHistBaseline = histAvg > 0;
+  const trendPct = hasHistBaseline ? Math.round(((predDemand / 7 - histAvg) / histAvg) * 100) : null;
   const isHighRisk = currentStock < predDemand;
 
   return (
@@ -236,9 +253,15 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
           <span
             className="fkpi-value"
             id="fkpi-trend"
-            style={{ color: trendPct >= 0 ? '#34d399' : '#f87171' }}
+            style={{ color: trendPct === null || trendPct >= 0 ? '#34d399' : '#f87171' }}
           >
-            {trendPct >= 0 ? `+${trendPct}% ↗` : `${trendPct}% ↘`}
+            {trendPct === null
+              ? predDemand > 0
+                ? 'Active ML'
+                : '0%'
+              : trendPct >= 0
+                ? `+${trendPct}% ↗`
+                : `${trendPct}% ↘`}
           </span>
         </div>
         <div className="forecast-kpi">
@@ -258,7 +281,7 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
         <div className="card chart-card">
           <div className="card-header">
             <span className="card-title" id="forecast-chart-title">
-              Historical Sales vs 7-Day ML Forecast Curve
+              Historical Sales vs 7-Day ML Forecast Curve {loading ? '…' : ''}
             </span>
             <div className="chart-legend">
               <span className="leg-dot blue-dot"></span> Past 7 Days Actual
@@ -273,9 +296,9 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
             id="forecast-7d-breakdown"
             style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px', justifyContent: 'center' }}
           >
-            {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+            {(forecast?.forecast_7_days ?? []).map((pt) => (
               <span
-                key={day}
+                key={pt.date}
                 style={{
                   background: 'rgba(255,255,255,0.04)',
                   padding: '4px 10px',
@@ -284,7 +307,7 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
                   border: '1px solid var(--border)',
                 }}
               >
-                Day {day}: <strong style={{ color: '#fbbf24' }}>{(predDemand / 7).toFixed(1)} u</strong>
+                {pt.label}: <strong style={{ color: '#fbbf24' }}>{pt.value.toFixed(1)} u</strong>
               </span>
             ))}
           </div>
@@ -305,29 +328,25 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
                 </tr>
               </thead>
               <tbody id="forecast-tbody">
-                {products.slice(0, 8).map((p) => {
-                  const estDemand = Math.round(p.unit_price * 0.8) + 15;
-                  const risk = p.available_stock < estDemand ? 'High' : 'Low';
-                  return (
-                    <tr
-                      key={p.stock_code}
-                      onClick={() => fetchForecast(p.stock_code)}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{p.product_name}</div>
-                        <div className="sku-mono">{p.stock_code}</div>
-                      </td>
-                      <td>{p.available_stock}</td>
-                      <td style={{ color: '#fbbf24', fontWeight: 600 }}>{estDemand}</td>
-                      <td>
-                        <span className={`badge ${risk === 'High' ? 'badge-critical' : 'badge-healthy'}`}>
-                          {risk}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {topForecasts.map((item) => (
+                  <tr
+                    key={item.stock_code}
+                    onClick={() => fetchForecast(item.stock_code)}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{item.product_name}</div>
+                      <div className="sku-mono">{item.stock_code}</div>
+                    </td>
+                    <td>{item.available_stock}</td>
+                    <td style={{ color: '#fbbf24', fontWeight: 600 }}>{item.predicted_demand_7day.toFixed(1)}</td>
+                    <td>
+                      <span className={`badge ${item.risk === 'High' ? 'badge-critical' : 'badge-healthy'}`}>
+                        {item.risk}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
