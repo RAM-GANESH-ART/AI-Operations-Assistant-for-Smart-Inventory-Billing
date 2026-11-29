@@ -217,61 +217,86 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
             </tr>
           </thead>
           <tbody id="reorder-tbody">
-            {filtered.map((item) => {
-              const hasOverride = overrides[item.stock_code] !== undefined;
-              const daysLeft = Math.max(0, Math.round(item.available_stock / (item.predicted_7day_demand / 7 || 1)));
-              const prio = getPriority(item);
-              const badgeClass =
-                prio === 'High'
-                  ? 'badge-critical'
-                  : prio === 'Medium'
-                    ? 'badge-reorder'
-                    : 'badge-healthy';
+            {loading ? (
+              <tr>
+                <td colSpan={9} style={{ textAlign: 'center', padding: '28px', color: 'var(--text-muted)' }}>
+                  Loading ML reorder recommendations…
+                </td>
+              </tr>
+            ) : filtered.length === 0 ? (
+              <tr>
+                <td colSpan={9} style={{ textAlign: 'center', padding: '28px', color: 'var(--text-secondary)' }}>
+                  No products match the selected filter ({priorityFilter} priority
+                  {categoryFilter !== 'all' ? `, ${categoryFilter}` : ''}).{' '}
+                  <button
+                    className="btn-outline btn-sm"
+                    style={{ marginLeft: '10px' }}
+                    onClick={() => {
+                      setPriorityFilter('all');
+                      setCategoryFilter('all');
+                    }}
+                  >
+                    Reset Filters
+                  </button>
+                </td>
+              </tr>
+            ) : (
+              filtered.map((item) => {
+                const hasOverride = overrides[item.stock_code] !== undefined;
+                const daysLeft = Math.max(0, Math.round(item.available_stock / (item.predicted_7day_demand / 7 || 1)));
+                const prio = getPriority(item);
+                const badgeClass =
+                  prio === 'High'
+                    ? 'badge-critical'
+                    : prio === 'Medium'
+                      ? 'badge-reorder'
+                      : 'badge-healthy';
 
-              return (
-                <tr key={item.stock_code}>
-                  <td style={{ fontWeight: 600 }}>{item.product_name}</td>
-                  <td><span className="sku-mono">{item.stock_code}</span></td>
-                  <td>
-                    <strong style={{ color: item.available_stock <= 0 ? '#f87171' : '#e2e8f0' }}>
-                      {item.available_stock}
-                    </strong>
-                  </td>
-                  <td>{item.predicted_7day_demand.toFixed(1)}</td>
-                  <td>
-                    <span style={{ fontSize: '14px', fontWeight: 700, color: item.recommended_reorder_qty > 0 ? '#38bdf8' : '#94a3b8' }}>
-                      {item.recommended_reorder_qty}
-                    </span>
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder={item.recommended_reorder_qty.toString()}
-                      value={hasOverride ? overrides[item.stock_code] : ''}
-                      className="override-input"
-                      onChange={(e) => handleOverrideChange(item.stock_code, e.target.value)}
-                      title="Shop owner override quantity (SRS FR-2.5)"
-                    />
-                  </td>
-                  <td>{item.predicted_7day_demand < 0.1 ? '90d+' : `${daysLeft}d`}</td>
-                  <td>
-                    <span className={`badge ${badgeClass}`}>
-                      {prio}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      className="btn-outline btn-sm"
-                      onClick={() => onNavigateToForecast(item.stock_code)}
-                      title="View AI Demand Curve"
-                    >
-                      Forecast
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
+                return (
+                  <tr key={item.stock_code}>
+                    <td style={{ fontWeight: 600 }}>{item.product_name}</td>
+                    <td><span className="sku-mono">{item.stock_code}</span></td>
+                    <td>
+                      <strong style={{ color: item.available_stock <= 0 ? '#f87171' : '#e2e8f0' }}>
+                        {item.available_stock}
+                      </strong>
+                    </td>
+                    <td>{item.predicted_7day_demand.toFixed(1)}</td>
+                    <td>
+                      <span style={{ fontSize: '14px', fontWeight: 700, color: item.recommended_reorder_qty > 0 ? '#38bdf8' : '#94a3b8' }}>
+                        {item.recommended_reorder_qty}
+                      </span>
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder={item.recommended_reorder_qty.toString()}
+                        value={hasOverride ? overrides[item.stock_code] : ''}
+                        className="override-input"
+                        onChange={(e) => handleOverrideChange(item.stock_code, e.target.value)}
+                        title="Shop owner override quantity (SRS FR-2.5)"
+                      />
+                    </td>
+                    <td>{item.predicted_7day_demand < 0.1 ? '90d+' : `${daysLeft}d`}</td>
+                    <td>
+                      <span className={`badge ${badgeClass}`}>
+                        {prio}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        className="btn-outline btn-sm"
+                        onClick={() => onNavigateToForecast(item.stock_code)}
+                        title="View AI Demand Curve"
+                      >
+                        Forecast
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>
