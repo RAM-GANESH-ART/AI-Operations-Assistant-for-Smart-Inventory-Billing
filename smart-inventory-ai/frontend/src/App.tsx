@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
-import { LockModal } from './components/LockModal';
 import { BillModal } from './components/BillModal';
 import { Toast, ToastMessage } from './components/Toast';
 
@@ -20,7 +19,6 @@ import { CartItem, InvoiceReceipt, Product, ScreenId } from './types';
 export function App() {
   const [activeScreen, setActiveScreen] = useState<ScreenId>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
-  const [isLocked, setIsLocked] = useState<boolean>(false);
   const [activeReceipt, setActiveReceipt] = useState<InvoiceReceipt | null>(null);
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -151,11 +149,8 @@ export function App() {
         {/* Top Header */}
         <TopHeader
           onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
-          onSelectScreen={setActiveScreen}
-          onLockTerminal={() => setIsLocked(true)}
           isBackendConnected={isBackendConnected}
           modelLoaded={modelLoaded}
-          onShowToast={showToast}
         />
 
         {/* Application Screens */}
@@ -250,15 +245,6 @@ export function App() {
         onNewOrder={() => {
           setActiveReceipt(null);
           setActiveScreen('billing');
-        }}
-      />
-
-      {/* Terminal Lock Screen Modal */}
-      <LockModal
-        isOpen={isLocked}
-        onResume={() => {
-          setIsLocked(false);
-          showToast('Session unlocked', 'success');
         }}
       />
 
