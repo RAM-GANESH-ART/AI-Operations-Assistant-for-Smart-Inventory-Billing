@@ -110,9 +110,22 @@ export interface TopAlert {
   alert_level: 'OUT_OF_STOCK' | 'CRITICAL' | 'LOW_STOCK';
 }
 
+export interface CategoryCount {
+  category: string;
+  count: number;
+}
+
+export interface TopValueProduct {
+  stock_code: string;
+  product_name: string;
+  stock_value: number;
+}
+
 export interface DashboardResponse {
   summary: DashboardSummary;
   top_alerts: TopAlert[];
+  category_breakdown?: CategoryCount[];
+  top_value_products?: TopValueProduct[];
 }
 
 export interface CartItem {

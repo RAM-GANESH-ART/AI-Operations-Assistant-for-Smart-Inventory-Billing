@@ -9,6 +9,8 @@ interface DashboardScreenProps {
   onNavigate: (screen: ScreenId) => void;
 }
 
+const CATEGORY_PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899'];
+
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) => {
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [topProducts, setTopProducts] = useState<Product[]>([]);
@@ -42,25 +44,59 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
     return () => { isMounted = false; };
   }, []);
 
+  // Build exact category entries from backend SQL breakdown (or fallback to loaded products)
+  const categoryEntries = React.useMemo(() => {
+    if (data?.category_breakdown && data.category_breakdown.length > 0) {
+      return data.category_breakdown.map((c, idx) => ({
+        category: c.category,
+        count: c.count,
+        color: CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length],
+      }));
+    }
+    const catCounts: Record<string, number> = {};
+    topProducts.forEach((p) => {
+      if (p.category) {
+        catCounts[p.category] = (catCounts[p.category] || 0) + 1;
+      }
+    });
+    return Object.entries(catCounts)
+      .sort((a, b) => b[1] - a[1])
+      .map(([category, count], idx) => ({
+        category,
+        count,
+        color: CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length],
+      }));
+  }, [data, topProducts]);
+
+  const categorizedTotal = categoryEntries.reduce((sum, c) => sum + c.count, 0);
+
   // Render Charts
   useEffect(() => {
-    if (!topProducts.length) return;
+    if (!topProducts.length && !data) return;
 
     // 1. Top Products by Value Bar Chart
     if (barRef.current) {
       if (barChartInstance.current) barChartInstance.current.destroy();
 
-      const sorted = [...topProducts]
-        .map((p) => {
-          const val = (p.available_stock || 0) * (p.unit_price || 0);
-          return {
-            name: p.product_name,
-            shortName: p.product_name.length > 15 ? p.product_name.slice(0, 13) + '…' : p.product_name,
-            value: Math.round(val),
-          };
-        })
-        .sort((a, b) => b.value - a.value)
-        .slice(0, 5);
+      const sorted = (
+        data?.top_value_products && data.top_value_products.length > 0
+          ? data.top_value_products.map((p) => ({
+              name: p.product_name,
+              shortName: p.product_name.length > 15 ? p.product_name.slice(0, 13) + '…' : p.product_name,
+              value: Math.round(p.stock_value),
+            }))
+          : [...topProducts]
+              .map((p) => {
+                const val = (p.available_stock || 0) * (p.unit_price || 0);
+                return {
+                  name: p.product_name,
+                  shortName: p.product_name.length > 15 ? p.product_name.slice(0, 13) + '…' : p.product_name,
+                  value: Math.round(val),
+                };
+              })
+              .sort((a, b) => b.value - a.value)
+              .slice(0, 5)
+      );
 
       const ctx = barRef.current.getContext('2d');
       if (ctx) {
@@ -125,20 +161,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
     }
 
     // 2. Products by Category Donut Chart
-    if (donutRef.current) {
+    if (donutRef.current && categoryEntries.length > 0) {
       if (donutChartInstance.current) donutChartInstance.current.destroy();
 
-      const catCounts: Record<string, number> = {};
-      topProducts.forEach((p) => {
-        const cat = p.category || (p.product_name.includes('TEA') ? 'Beverages' : p.product_name.includes('HEART') ? 'Grocery' : 'General');
-        catCounts[cat] = (catCounts[cat] || 0) + 1;
-      });
-
-      const catEntries = Object.entries(catCounts).sort((a, b) => b[1] - a[1]);
-      const palette = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899'];
-      const labels = catEntries.map((e) => e[0]);
-      const counts = catEntries.map((e) => e[1]);
-      const bgColors = palette.slice(0, catEntries.length);
+      const labels = categoryEntries.map((e) => e.category);
+      const counts = categoryEntries.map((e) => e.count);
+      const bgColors = categoryEntries.map((e) => e.color);
 
       const ctx = donutRef.current.getContext('2d');
       if (ctx) {
@@ -182,18 +210,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
       barChartInstance.current?.destroy();
       donutChartInstance.current?.destroy();
     };
-  }, [topProducts]);
+  }, [data, topProducts, categoryEntries]);
 
   const summary = data?.summary || {
-    total_products: 100,
-    total_inventory_value: 2012140,
-    total_revenue: 147233,
+    total_products: 0,
+    total_inventory_value: 0,
+    total_revenue: 0,
     critical_stock_count: 0,
     out_of_stock_count: 0,
     low_stock_count: 0,
   };
 
-  const gstCollected = Math.round(summary.total_revenue * 0.05);
+  const subtotalRevenue = Math.round((summary.total_revenue / 1.05) * 100) / 100;
+  const gstCollected = Math.round((summary.total_revenue - subtotalRevenue) * 100) / 100;
   const activeAlerts = (data?.top_alerts?.length ?? 0) || (summary.critical_stock_count + summary.out_of_stock_count);
 
   return (
@@ -255,15 +284,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
           </div>
         </div>
 
-        {/* 3. Total Profit */}
+        {/* 3. Total Sales Revenue */}
         <div
           className="min-kpi-card"
           id="kpi-card-sales"
-          title="Total Gross Store Profit"
-          onClick={() => onNavigate('reports')}
+          title="Total Store Sales Revenue"
+          onClick={() => onNavigate('transactions')}
         >
           <div className="min-kpi-top">
-            <span className="min-kpi-label">TOTAL PROFIT</span>
+            <span className="min-kpi-label">TOTAL SALES</span>
             <div className="min-kpi-icon teal">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
                 <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -272,7 +301,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
             </div>
           </div>
           <div className="min-kpi-value" id="kpi-total-profit">
-            ₹{summary.total_revenue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            ₹{summary.total_revenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
         </div>
 
@@ -280,7 +309,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
         <div
           className="min-kpi-card"
           id="kpi-card-gst"
-          title="Total GST Collected"
+          title="Total GST Collected (5%)"
           onClick={() => onNavigate('transactions')}
         >
           <div className="min-kpi-top">
@@ -295,7 +324,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
             </div>
           </div>
           <div className="min-kpi-value" id="kpi-gst-collected">
-            ₹{gstCollected.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            ₹{gstCollected.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
         </div>
 
@@ -339,17 +368,18 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
         <div className="min-chart-card">
           <div className="min-chart-header">
             <span className="min-chart-title">Products by Category</span>
-            <span className="min-pill-badge">{summary.total_products || 100} Products</span>
+            <span className="min-pill-badge">{categorizedTotal} Categorized</span>
           </div>
           <div className="min-chart-body min-donut-body">
             <canvas ref={donutRef} id="stockCategoryCanvas"></canvas>
           </div>
-          <div className="min-category-legend" id="min-category-legend">
-            <span className="min-leg-item"><span className="min-leg-dot" style={{ background: '#3b82f6' }}></span>Grocery</span>
-            <span className="min-leg-item"><span className="min-leg-dot" style={{ background: '#10b981' }}></span>Dairy</span>
-            <span className="min-leg-item"><span className="min-leg-dot" style={{ background: '#f59e0b' }}></span>Beverages</span>
-            <span className="min-leg-item"><span className="min-leg-dot" style={{ background: '#ef4444' }}></span>Snacks</span>
-            <span className="min-leg-item"><span className="min-leg-dot" style={{ background: '#8b5cf6' }}></span>Personal</span>
+          <div className="min-category-legend" id="min-category-legend" style={{ flexWrap: 'wrap' }}>
+            {categoryEntries.map((entry) => (
+              <span key={entry.category} className="min-leg-item">
+                <span className="min-leg-dot" style={{ background: entry.color }}></span>
+                {entry.category} ({entry.count})
+              </span>
+            ))}
           </div>
         </div>
       </div>

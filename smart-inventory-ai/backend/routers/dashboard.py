@@ -38,9 +38,22 @@ class TopAlert(BaseModel):
     alert_level: str
 
 
+class CategoryCount(BaseModel):
+    category: str
+    count: int
+
+
+class TopValueProduct(BaseModel):
+    stock_code: str
+    product_name: str
+    stock_value: float
+
+
 class DashboardResponse(BaseModel):
     summary: DashboardSummary
     top_alerts: list[TopAlert]
+    category_breakdown: list[CategoryCount] = []
+    top_value_products: list[TopValueProduct] = []
 
 
 # ---------------------------------------------------------------------------
@@ -121,6 +134,28 @@ def get_dashboard_summary():
             """)
             alert_rows = cur.fetchall()
 
+            # Real category distribution across categorized retail products
+            cur.execute("""
+                SELECT category, COUNT(*)::int AS cnt
+                FROM products
+                WHERE is_active = TRUE AND category IS NOT NULL
+                GROUP BY category
+                ORDER BY cnt DESC, category ASC;
+            """)
+            cat_rows = cur.fetchall()
+
+            # Top 5 products by live inventory valuation across real retail products
+            cur.execute("""
+                SELECT stock_code, product_name,
+                       ((current_stock - reserved_stock) * unit_price)::float AS stock_value
+                FROM products
+                WHERE is_active = TRUE
+                  AND stock_code NOT IN ('B', 'BANK CHARGES', 'POST', 'DOT', 'M', 'S', 'D', 'AMAZONFEE', 'CRUK')
+                ORDER BY stock_value DESC
+                LIMIT 5;
+            """)
+            top_val_rows = cur.fetchall()
+
     top_alerts = []
     for a in alert_rows:
         avail = a[2]
@@ -130,6 +165,12 @@ def get_dashboard_summary():
             available_stock=avail, minimum_stock=a[3],
             safety_stock=a[4], alert_level=level,
         ))
+
+    category_breakdown = [CategoryCount(category=r[0], count=r[1]) for r in cat_rows]
+    top_value_products = [
+        TopValueProduct(stock_code=r[0], product_name=r[1], stock_value=round(float(r[2]), 2))
+        for r in top_val_rows
+    ]
 
     summary = DashboardSummary(
         total_products=total_products,
@@ -146,4 +187,9 @@ def get_dashboard_summary():
         model_loaded="model" in ml_model,
     )
 
-    return DashboardResponse(summary=summary, top_alerts=top_alerts)
+    return DashboardResponse(
+        summary=summary,
+        top_alerts=top_alerts,
+        category_breakdown=category_breakdown,
+        top_value_products=top_value_products,
+    )
