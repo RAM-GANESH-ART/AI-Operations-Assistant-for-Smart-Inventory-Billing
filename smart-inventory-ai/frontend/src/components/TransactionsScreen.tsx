@@ -23,7 +23,7 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
   const fetchInvoices = async () => {
     try {
       setLoading(true);
-      const res = await api.getInvoices(50);
+      const res = await api.getInvoices(250);
       setInvoices(res.invoices);
     } catch (e: any) {
       onShowToast(e.message || 'Failed to load transaction history', 'error');

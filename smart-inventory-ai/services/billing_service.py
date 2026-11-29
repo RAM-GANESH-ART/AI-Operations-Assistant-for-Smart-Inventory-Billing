@@ -223,6 +223,14 @@ class BillingService:
                         f"POS Sale to {customer_name}",
                     ))
 
+                    # Update daily_product_sales for today so live ML predictions immediately reflect this transaction
+                    cur.execute("""
+                        INSERT INTO daily_product_sales (stock_code, sale_date, units_sold)
+                        VALUES (%s, CURRENT_DATE, %s)
+                        ON CONFLICT (stock_code, sale_date) DO UPDATE
+                        SET units_sold = daily_product_sales.units_sold + EXCLUDED.units_sold;
+                    """, (rec.stock_code, rec.quantity))
+
         return InvoiceReceipt(
             invoice_id=invoice_id,
             invoice_no=generated_invoice_no,

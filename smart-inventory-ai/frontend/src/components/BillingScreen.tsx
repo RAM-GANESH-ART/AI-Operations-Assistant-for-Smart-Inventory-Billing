@@ -131,12 +131,12 @@ export const BillingScreen: React.FC<BillingScreenProps> = ({
     onShowToast(`Added "${p.product_name}" to order`, 'success');
   };
 
-  // Calculations: GST 5% (CGST 2.5%, SGST 2.5%)
-  const subtotal = cart.reduce((sum, item) => sum + item.line_total, 0);
-  const cgst = Math.round(subtotal * 0.025 * 100) / 100;
-  const sgst = Math.round(subtotal * 0.025 * 100) / 100;
-  const totalTax = Math.round((cgst + sgst) * 100) / 100;
-  const grandTotal = Math.round((subtotal + totalTax) * 100) / 100;
+  // Calculations: GST 5% included in retail price (CGST 2.5%, SGST 2.5%) matching PostgreSQL BillingService & BillModal
+  const grandTotal = Math.round(cart.reduce((sum, item) => sum + item.line_total, 0) * 100) / 100;
+  const subtotal = Math.round((grandTotal / 1.05) * 100) / 100;
+  const totalTax = Math.round((grandTotal - subtotal) * 100) / 100;
+  const cgst = Math.round((totalTax / 2) * 100) / 100;
+  const sgst = Math.round((totalTax - cgst) * 100) / 100;
 
   const handleCheckout = async () => {
     if (cart.length === 0) {

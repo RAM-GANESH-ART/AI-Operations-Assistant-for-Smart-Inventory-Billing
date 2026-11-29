@@ -72,12 +72,10 @@ def get_dashboard_summary():
 
     with get_connection() as conn:
         with conn.cursor() as cur:
-            # Product counts
-            cur.execute("SELECT COUNT(*) FROM products;")
-            total_products = cur.fetchone()[0]
-
+            # Product counts (present active store catalog)
             cur.execute("SELECT COUNT(*) FROM products WHERE is_active = TRUE;")
-            active_products = cur.fetchone()[0]
+            total_products = cur.fetchone()[0]
+            active_products = total_products
 
             # Stock health distribution
             cur.execute("""

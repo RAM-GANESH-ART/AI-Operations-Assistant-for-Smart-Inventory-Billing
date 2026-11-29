@@ -25,7 +25,7 @@ export function App() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [selectedForecastSku, setSelectedForecastSku] = useState<string>('10002');
+  const [selectedForecastSku, setSelectedForecastSku] = useState<string>('GR101');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
@@ -172,7 +172,24 @@ export function App() {
               onUpdateCartQty={handleUpdateCartQty}
               onRemoveFromCart={handleRemoveFromCart}
               onClearCart={handleClearCart}
-              onReceiptCreated={(r) => setActiveReceipt(r)}
+              onReceiptCreated={async (r) => {
+                setActiveReceipt(r);
+                try {
+                  const res = await api.getProducts({ page_size: 100 });
+                  if (res.products) setProducts(res.products);
+                  if (r.items.length > 0) {
+                    const soldSku = r.items[0].stock_code;
+                    setSelectedForecastSku(soldSku);
+                    const fc = await api.getForecast(soldSku);
+                    showToast(
+                      `Live ML forecast updated (${fc.model_version}): ${fc.product_name} → ${fc.predicted_demand_7day.toFixed(1)} units/7d`,
+                      'info'
+                    );
+                  }
+                } catch {
+                  // Non-blocking refresh
+                }
+              }}
               onShowToast={showToast}
             />
           )}
