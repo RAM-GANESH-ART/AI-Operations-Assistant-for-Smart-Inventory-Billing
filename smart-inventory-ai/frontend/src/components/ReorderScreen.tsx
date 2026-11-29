@@ -35,6 +35,13 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
     fetchRecommendations();
   }, []);
 
+  // Refresh stale cached items automatically after HMR or backend schema updates
+  useEffect(() => {
+    if (!loading && items.length > 0 && items[0].category === undefined) {
+      fetchRecommendations();
+    }
+  }, [loading, items]);
+
   const handleOverrideChange = (stockCode: string, val: string) => {
     const num = parseInt(val, 10);
     if (!isNaN(num) && num >= 0) {
@@ -87,14 +94,30 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
     return 'Low';
   };
 
+  const getCategory = (it: ReorderItem): string => {
+    if (it.category) return it.category;
+    const prefix = it.stock_code.slice(0, 2).toUpperCase();
+    const map: Record<string, string> = {
+      BK: 'Bakery',
+      DA: 'Dairy',
+      GR: 'Grocery',
+      PC: 'Personal',
+      SN: 'Snacks',
+      HH: 'Household',
+      BV: 'Beverages',
+    };
+    return map[prefix] || 'General';
+  };
+
   const filtered = items.filter((it) => {
     const prio = getPriority(it);
     if (priorityFilter !== 'all' && prio !== priorityFilter) {
       return false;
     }
+    const itemCat = getCategory(it);
     if (
       categoryFilter !== 'all' &&
-      (!it.category || it.category.toLowerCase() !== categoryFilter.toLowerCase())
+      itemCat.toLowerCase() !== categoryFilter.toLowerCase()
     ) {
       return false;
     }
@@ -111,7 +134,7 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
     }, 0)
   );
   const categoriesInvolved = new Set(
-    itemsToReorder.map((it) => it.category).filter(Boolean)
+    itemsToReorder.map((it) => getCategory(it)).filter(Boolean)
   ).size;
 
   return (
