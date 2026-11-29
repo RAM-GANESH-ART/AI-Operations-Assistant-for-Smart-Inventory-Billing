@@ -213,24 +213,32 @@ def list_invoices(
     limit: int = 20,
     status: Optional[str] = None,
 ):
-    """List recent invoices with optional status filter."""
+    """List recent invoices with optional status filter and actual item count."""
     with get_connection() as conn:
         with conn.cursor() as cur:
             if status:
                 cur.execute("""
-                    SELECT invoice_id, invoice_no, invoice_date::text,
-                           customer_name, total_amount, payment_method, status
-                    FROM invoices
-                    WHERE status = %s
-                    ORDER BY invoice_date DESC
+                    SELECT i.invoice_id, i.invoice_no, i.invoice_date::text,
+                           i.customer_name, i.total_amount, i.payment_method, i.status,
+                           COALESCE(SUM(ii.quantity), 0)::int AS item_count
+                    FROM invoices i
+                    LEFT JOIN invoice_items ii ON ii.invoice_id = i.invoice_id
+                    WHERE i.status = %s
+                    GROUP BY i.invoice_id, i.invoice_no, i.invoice_date,
+                             i.customer_name, i.total_amount, i.payment_method, i.status
+                    ORDER BY i.invoice_date DESC
                     LIMIT %s
                 """, (status.upper(), limit))
             else:
                 cur.execute("""
-                    SELECT invoice_id, invoice_no, invoice_date::text,
-                           customer_name, total_amount, payment_method, status
-                    FROM invoices
-                    ORDER BY invoice_date DESC
+                    SELECT i.invoice_id, i.invoice_no, i.invoice_date::text,
+                           i.customer_name, i.total_amount, i.payment_method, i.status,
+                           COALESCE(SUM(ii.quantity), 0)::int AS item_count
+                    FROM invoices i
+                    LEFT JOIN invoice_items ii ON ii.invoice_id = i.invoice_id
+                    GROUP BY i.invoice_id, i.invoice_no, i.invoice_date,
+                             i.customer_name, i.total_amount, i.payment_method, i.status
+                    ORDER BY i.invoice_date DESC
                     LIMIT %s
                 """, (limit,))
             rows = cur.fetchall()
@@ -244,6 +252,7 @@ def list_invoices(
             "total_amount": float(r[4]),
             "payment_method": r[5],
             "status": r[6],
+            "item_count": int(r[7]),
         }
         for r in rows
     ]

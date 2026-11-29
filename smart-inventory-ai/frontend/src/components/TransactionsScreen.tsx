@@ -46,15 +46,16 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
   };
 
   const handleExportCSV = () => {
-    if (invoices.length === 0) {
+    if (filtered.length === 0) {
       onShowToast('No transactions to export', 'warning');
       return;
     }
-    const headers = 'Bill No,Date,Customer,Payment,Amount,Status\n';
-    const rows = invoices.map(
-      (inv) =>
-        `"${inv.invoice_no}","${inv.invoice_date}","${inv.customer_name}","${inv.payment_method}",${inv.total_amount},"${inv.status}"`
-    ).join('\n');
+    const headers = 'Bill No,Date,Customer,Payment,Items,Subtotal,GST,Grand Total,Status\n';
+    const rows = filtered.map((inv) => {
+      const sub = Math.round((inv.total_amount / 1.05) * 100) / 100;
+      const tax = Math.round((inv.total_amount - sub) * 100) / 100;
+      return `"${inv.invoice_no}","${inv.invoice_date}","${inv.customer_name}","${inv.payment_method}",${inv.item_count ?? 1},${sub.toFixed(2)},${tax.toFixed(2)},${inv.total_amount.toFixed(2)},"${inv.status}"`;
+    }).join('\n');
 
     const blob = new Blob([headers + rows], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -63,11 +64,37 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
     a.download = `transactions_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    onShowToast('Transactions exported to CSV', 'success');
+    onShowToast(`Exported ${filtered.length} transactions to CSV`, 'success');
   };
 
-  // Filtered transactions
+  const toLocalDateStr = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  // Filtered transactions (date, quick range, search, and payment)
   const filtered = invoices.filter((inv) => {
+    const invDateObj = new Date(inv.invoice_date);
+    const invDateStr = toLocalDateStr(invDateObj);
+
+    let matchesDate = true;
+    if (dateFilter) {
+      matchesDate = invDateStr === dateFilter;
+    } else if (rangeFilter === 'today') {
+      matchesDate = invDateStr === toLocalDateStr(new Date());
+    } else if (rangeFilter === 'yesterday') {
+      const yest = new Date();
+      yest.setDate(yest.getDate() - 1);
+      matchesDate = invDateStr === toLocalDateStr(yest);
+    } else if (rangeFilter === '7days') {
+      const cutoff = new Date();
+      cutoff.setHours(0, 0, 0, 0);
+      cutoff.setDate(cutoff.getDate() - 6);
+      matchesDate = invDateObj >= cutoff;
+    }
+
     const matchesSearch =
       !searchQuery.trim() ||
       inv.invoice_no.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -75,13 +102,18 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
     const matchesPay =
       paymentFilter === 'all' ||
       inv.payment_method.toUpperCase() === paymentFilter.toUpperCase();
-    return matchesSearch && matchesPay;
+    return matchesDate && matchesSearch && matchesPay;
   });
 
   const totalCount = filtered.length;
-  const totalRevenue = filtered.reduce((sum, inv) => sum + inv.total_amount, 0);
-  const totalTax = Math.round(totalRevenue * 0.05 * 100) / 100;
-  const totalItemsSold = filtered.length * 3; // Estimated items per cart
+  const totalRevenue = Math.round(filtered.reduce((sum, inv) => sum + inv.total_amount, 0) * 100) / 100;
+  const totalTax = Math.round(
+    filtered.reduce((sum, inv) => {
+      const sub = Math.round((inv.total_amount / 1.05) * 100) / 100;
+      return sum + (inv.total_amount - sub);
+    }, 0) * 100
+  ) / 100;
+  const totalItemsSold = filtered.reduce((sum, inv) => sum + (inv.item_count ?? 1), 0);
 
   return (
     <section className="screen active" id="screen-transactions">
@@ -91,7 +123,7 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
           <p className="screen-subtitle">Audit, review, and print receipts for all sale transactions by date</p>
         </div>
         <div className="screen-header-actions" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <button className="btn-secondary" id="txn-export-csv-btn" title="Export transactions to CSV" onClick={handleExportCSV}>
+          <button className="btn-outline" id="txn-export-csv-btn" title="Export transactions to CSV" onClick={handleExportCSV}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
               <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
             </svg>
@@ -187,14 +219,14 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
         <div className="txn-summary-card txn-card-highlight">
           <div className="txn-card-label">Total Sales Revenue</div>
           <div className="txn-card-val text-accent" id="txn-stat-revenue">
-            ₹{totalRevenue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            ₹{totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <div className="txn-card-sub">Gross revenue</div>
         </div>
         <div className="txn-summary-card">
           <div className="txn-card-label">GST Tax Collected</div>
           <div className="txn-card-val" id="txn-stat-tax">
-            ₹{totalTax.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            ₹{totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <div className="txn-card-sub">Tax component (5%)</div>
         </div>
@@ -212,7 +244,7 @@ export const TransactionsScreen: React.FC<TransactionsScreenProps> = ({
             Showing {filtered.length} transactions from PostgreSQL database
           </span>
           <span id="txn-active-date-display" className="txn-active-badge">
-            Date: {rangeFilter === 'all' ? 'All Records' : rangeFilter}
+            Date: {dateFilter || (rangeFilter === 'all' ? 'All Records' : rangeFilter === 'today' ? 'Today' : rangeFilter === 'yesterday' ? 'Yesterday' : 'Last 7 Days')}
           </span>
         </div>
 

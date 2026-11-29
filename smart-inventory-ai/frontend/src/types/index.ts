@@ -160,6 +160,7 @@ export interface InvoiceSummary {
   total_amount: number;
   payment_method: string;
   status: string;
+  item_count?: number;
 }
 
 export interface InvoiceListResponse {

@@ -45,7 +45,27 @@ class TestBackendAPI(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        """Release TestClient and lifespan resources."""
+        """Clean up synthetic test invoices created during this test run and release client."""
+        try:
+            from connection import get_connection
+            with get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT invoice_id, invoice_no FROM invoices
+                        WHERE customer_name IN ('API Automated Test', 'Idempotency Test User', 'Retry User', 'API Test Customer')
+                        """
+                    )
+                    rows = cur.fetchall()
+                    if rows:
+                        inv_ids = [r[0] for r in rows]
+                        inv_nos = [r[1] for r in rows]
+                        cur.execute("DELETE FROM invoice_items WHERE invoice_id = ANY(%s)", (inv_ids,))
+                        cur.execute("DELETE FROM stock_movements WHERE reference_id = ANY(%s)", (inv_nos,))
+                        cur.execute("DELETE FROM invoices WHERE invoice_id = ANY(%s)", (inv_ids,))
+                    cur.execute("DELETE FROM idempotency_keys WHERE key LIKE 'test-%'")
+        except Exception:
+            pass
         cls.client_context.__exit__(None, None, None)
 
     # -----------------------------------------------------------------------

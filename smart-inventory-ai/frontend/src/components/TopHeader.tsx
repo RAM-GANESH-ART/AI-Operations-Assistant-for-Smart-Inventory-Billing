@@ -90,7 +90,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           />
           {isBackendConnected
             ? modelLoaded
-              ? 'RF Model Active • PostgreSQL 16'
+              ? 'LGBM B2C Active • PostgreSQL 16'
               : 'API Online'
             : 'API Offline'}
         </div>

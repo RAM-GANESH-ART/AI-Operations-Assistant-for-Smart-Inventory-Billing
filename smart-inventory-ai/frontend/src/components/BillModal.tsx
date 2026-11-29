@@ -14,9 +14,10 @@ export const BillModal: React.FC<BillModalProps> = ({ receipt, onClose, onNewOrd
     window.print();
   };
 
-  const subtotal = receipt.items.reduce((s, it) => s + it.line_total, 0);
-  const gst = Math.round(subtotal * 0.05 * 100) / 100;
-  const grandTotal = receipt.total_amount || (subtotal + gst);
+  const itemsTotal = receipt.items.reduce((s, it) => s + it.line_total, 0);
+  const grandTotal = receipt.total_amount || itemsTotal;
+  const subtotal = Math.round((grandTotal / 1.05) * 100) / 100;
+  const gst = Math.round((grandTotal - subtotal) * 100) / 100;
 
   return (
     <div className="modal-overlay" id="bill-modal" style={{ display: 'flex' }} onClick={onClose}>
