@@ -11,7 +11,6 @@ export type ScreenId =
   | 'forecasting'
   | 'reorder'
   | 'reports'
-  | 'activity'
   | 'settings';
 
 export interface Product {

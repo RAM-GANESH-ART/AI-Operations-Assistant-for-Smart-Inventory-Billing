@@ -12,7 +12,6 @@ import { InventoryScreen } from './components/InventoryScreen';
 import { ForecastingScreen } from './components/ForecastingScreen';
 import { ReorderScreen } from './components/ReorderScreen';
 import { ReportsScreen } from './components/ReportsScreen';
-import { ActivityScreen } from './components/ActivityScreen';
 import { SettingsScreen } from './components/SettingsScreen';
 
 import { api } from './services/api';
@@ -219,10 +218,6 @@ export function App() {
               products={products}
               onShowToast={showToast}
             />
-          )}
-
-          {activeScreen === 'activity' && (
-            <ActivityScreen onShowToast={showToast} />
           )}
 
           {activeScreen === 'settings' && (

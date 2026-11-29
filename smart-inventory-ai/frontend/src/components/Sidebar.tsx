@@ -120,19 +120,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </a>
 
         <a
-          className={`nav-item${activeScreen === 'activity' ? ' active' : ''}`}
-          href="#activity"
-          onClick={(e) => { e.preventDefault(); onSelectScreen('activity'); }}
-          id="nav-activity"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" />
-            <path d="M12 7v5l3 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-          </svg>
-          Activity Log
-        </a>
-
-        <a
           className={`nav-item${activeScreen === 'settings' ? ' active' : ''}`}
           href="#settings"
           onClick={(e) => { e.preventDefault(); onSelectScreen('settings'); }}
