@@ -14,6 +14,7 @@ from psycopg2.extras import RealDictCursor
 
 
 # Database Configuration Defaults
+DATABASE_URL = os.getenv("DATABASE_URL")
 DB_NAME = os.getenv("SMART_INV_DB_NAME", "smart_inventory_db")
 DB_USER = os.getenv("SMART_INV_DB_USER", "postgres")
 DB_PASSWORD = os.getenv("SMART_INV_DB_PASSWORD", "postgres")
@@ -23,11 +24,15 @@ DB_PORT = int(os.getenv("SMART_INV_DB_PORT", "5432"))
 
 def get_db_url() -> str:
     """Return standard SQLAlchemy / psycopg2 database URL."""
+    if DATABASE_URL:
+        return DATABASE_URL
     return f"postgresql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
 
 
 def create_connection(dbname: Optional[str] = None) -> PgConnection:
     """Create a new raw psycopg2 connection."""
+    if DATABASE_URL and not dbname:
+        return psycopg2.connect(DATABASE_URL)
     target_db = dbname or DB_NAME
     return psycopg2.connect(
         dbname=target_db,
