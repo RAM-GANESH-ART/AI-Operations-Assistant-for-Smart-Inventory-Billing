@@ -60,6 +60,8 @@ export interface ForecastResponse {
   unit_price: number;
   current_stock: number;
   available_stock: number;
+  stockout_risk?: 'High' | 'Medium' | 'Low';
+  stock_status?: StockStatus;
   past_7_days?: DailySeriesPoint[];
   forecast_7_days?: DailySeriesPoint[];
 }

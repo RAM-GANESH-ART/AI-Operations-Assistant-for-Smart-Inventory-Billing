@@ -11,11 +11,49 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from connection import get_connection
+from reorder_engine import (
+    ProductInventoryItem,
+    ReorderRecommendationEngine,
+    StockStatus,
+)
 
 router = APIRouter()
+_risk_engine = ReorderRecommendationEngine(default_lead_time_days=3)
 
 # Level 0 fallback constant (from Notebook 02 training mean)
 LEVEL_0_FALLBACK = 18.3150
+
+
+def _classify_risk(
+    stock_code: str,
+    product_name: str,
+    current_stock: int,
+    minimum_stock: int,
+    safety_stock: int,
+    reserved_stock: int,
+    unit_price: float,
+    lead_time_days: int,
+    max_capacity: Optional[int],
+    predicted_7day_demand: float,
+) -> tuple[str, str]:
+    """Compute unified stockout risk and status using ReorderRecommendationEngine."""
+    item = ProductInventoryItem(
+        stock_code=stock_code,
+        product_name=product_name,
+        current_stock=int(current_stock),
+        minimum_stock=int(minimum_stock or 0),
+        safety_stock=int(safety_stock or 0),
+        reserved_stock=int(reserved_stock or 0),
+        unit_price=float(unit_price),
+        lead_time_days=int(lead_time_days or 3),
+        max_capacity=max_capacity,
+    )
+    rec = _risk_engine.evaluate(item, predicted_7day_demand=predicted_7day_demand)
+    if rec.stock_status in (StockStatus.OUT_OF_STOCK, StockStatus.CRITICAL) or rec.available_stock < predicted_7day_demand:
+        return "High", rec.stock_status.value
+    if rec.stock_status == StockStatus.REORDER_REQUIRED:
+        return "Medium", rec.stock_status.value
+    return "Low", rec.stock_status.value
 
 
 # ---------------------------------------------------------------------------
@@ -39,6 +77,8 @@ class ForecastResponse(BaseModel):
     unit_price: float
     current_stock: int
     available_stock: int
+    stockout_risk: str = "Low"
+    stock_status: str = "HEALTHY"
     past_7_days: list[DailySeriesPoint] = []
     forecast_7_days: list[DailySeriesPoint] = []
 
@@ -253,7 +293,8 @@ def get_top_forecasts(limit: int = Query(10, ge=1, le=100)):
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT stock_code, product_name, category, unit_price,
-                       (current_stock - reserved_stock) AS available_stock
+                       current_stock, minimum_stock, safety_stock, reserved_stock,
+                       lead_time_days, max_capacity
                 FROM products
                 WHERE is_active = TRUE
                 ORDER BY stock_code ASC
@@ -297,7 +338,9 @@ def get_top_forecasts(limit: int = Query(10, ge=1, le=100)):
     feature_indices = []
     if "model" in ml_model:
         feature_cols = ml_model["features"]
-        for idx, (code, _name, _cat, price, _avail) in enumerate(active_products):
+        for idx, row in enumerate(active_products):
+            code = row[0]
+            price = row[3]
             sku_rows = sales_by_sku.get(code, [])
             if len(sku_rows) >= 7:
                 last_dt = sku_rows[-1][0]
@@ -319,16 +362,28 @@ def get_top_forecasts(limit: int = Query(10, ge=1, le=100)):
             preds_by_idx[idx] = round(max(0.0, float(pred)), 2)
 
     results = []
-    for idx, (code, name, cat, _price, avail) in enumerate(active_products):
+    for idx, (code, name, cat, price, c_stock, min_s, safe_s, res_s, lead_d, max_c) in enumerate(active_products):
         pred7 = preds_by_idx.get(idx, LEVEL_0_FALLBACK)
-        risk = "High" if avail < pred7 else "Low"
+        avail = int(c_stock) - int(res_s)
+        risk, _status = _classify_risk(
+            stock_code=code,
+            product_name=name,
+            current_stock=c_stock,
+            minimum_stock=min_s,
+            safety_stock=safe_s,
+            reserved_stock=res_s,
+            unit_price=float(price),
+            lead_time_days=lead_d,
+            max_capacity=max_c,
+            predicted_7day_demand=pred7,
+        )
         results.append(
             TopForecastItem(
                 stock_code=code,
                 product_name=name,
                 category=cat,
-                available_stock=int(avail),
-                unit_price=float(_price),
+                available_stock=avail,
+                unit_price=float(price),
                 predicted_demand_7day=pred7,
                 risk=risk,
             )
@@ -348,7 +403,8 @@ def get_forecast(stock_code: str):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT stock_code, product_name, unit_price, current_stock, reserved_stock
+                SELECT stock_code, product_name, unit_price, current_stock, reserved_stock,
+                       minimum_stock, safety_stock, lead_time_days, max_capacity
                 FROM products
                 WHERE stock_code = %s
             """, (stock_code,))
@@ -357,7 +413,7 @@ def get_forecast(stock_code: str):
             if not product:
                 raise HTTPException(status_code=404, detail=f"Product '{stock_code}' not found.")
 
-            p_code, p_name, p_price, p_stock, p_reserved = product
+            p_code, p_name, p_price, p_stock, p_reserved, p_min, p_safe, p_lead, p_max_cap = product
             available = p_stock - p_reserved
 
             cur.execute("""
@@ -436,6 +492,18 @@ def get_forecast(stock_code: str):
         store_dow_means=store_dow_means,
         predicted_7day=predicted,
     )
+    stockout_risk, stock_status = _classify_risk(
+        stock_code=p_code,
+        product_name=p_name,
+        current_stock=p_stock,
+        minimum_stock=p_min,
+        safety_stock=p_safe,
+        reserved_stock=p_reserved,
+        unit_price=float(p_price),
+        lead_time_days=p_lead,
+        max_capacity=p_max_cap,
+        predicted_7day_demand=predicted,
+    )
 
     return ForecastResponse(
         stock_code=p_code,
@@ -449,6 +517,8 @@ def get_forecast(stock_code: str):
         unit_price=float(p_price),
         current_stock=p_stock,
         available_stock=available,
+        stockout_risk=stockout_risk,
+        stock_status=stock_status,
         past_7_days=past_7_days,
         forecast_7_days=forecast_7_days,
     )

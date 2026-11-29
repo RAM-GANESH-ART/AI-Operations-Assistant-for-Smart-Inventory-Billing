@@ -178,7 +178,13 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
   const histAvg = forecast?.historical_avg_daily ?? 0;
   const hasHistBaseline = histAvg > 0;
   const trendPct = hasHistBaseline ? Math.round(((predDemand / 7 - histAvg) / histAvg) * 100) : null;
-  const isHighRisk = currentStock < predDemand;
+  const riskLevel = forecast?.stockout_risk ?? (currentStock < predDemand ? 'High' : 'Low');
+  const riskDisplay =
+    riskLevel === 'High'
+      ? { label: 'High Risk ⚠️', color: '#f87171' }
+      : riskLevel === 'Medium'
+        ? { label: 'Medium Risk ⚡', color: '#fbbf24' }
+        : { label: 'Low Risk ✅', color: '#34d399' };
 
   return (
     <section className="screen active" id="screen-forecasting">
@@ -269,9 +275,9 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
           <span
             className="fkpi-value"
             id="fkpi-risk"
-            style={{ color: isHighRisk ? '#f87171' : '#34d399' }}
+            style={{ color: riskDisplay.color }}
           >
-            {isHighRisk ? 'High Risk ⚠️' : 'Low Risk ✅'}
+            {riskDisplay.label}
           </span>
         </div>
       </div>
@@ -341,7 +347,15 @@ export const ForecastingScreen: React.FC<ForecastingScreenProps> = ({
                     <td>{item.available_stock}</td>
                     <td style={{ color: '#fbbf24', fontWeight: 600 }}>{item.predicted_demand_7day.toFixed(1)}</td>
                     <td>
-                      <span className={`badge ${item.risk === 'High' ? 'badge-critical' : 'badge-healthy'}`}>
+                      <span
+                        className={`badge ${
+                          item.risk === 'High'
+                            ? 'badge-critical'
+                            : item.risk === 'Medium'
+                              ? 'badge-reorder'
+                              : 'badge-healthy'
+                        }`}
+                      >
                         {item.risk}
                       </span>
                     </td>
