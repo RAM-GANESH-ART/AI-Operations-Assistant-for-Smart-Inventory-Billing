@@ -88,10 +88,10 @@ def get_reports_analytics(
                 start_date = date.today()
                 end_date = date.today()
             elif timeframe == "7":
-                end_date = max_sale_date
+                end_date = max(max_sale_date, date.today())
                 start_date = end_date - timedelta(days=6)
             else:
-                end_date = max_sale_date
+                end_date = max(max_sale_date, date.today())
                 start_date = end_date - timedelta(days=29)
 
             cat_clause = "AND LOWER(p.category) = LOWER(%s)" if cat_filter else ""

@@ -65,6 +65,7 @@ class TestBackendAPI(unittest.TestCase):
                         cur.execute("DELETE FROM invoices WHERE invoice_id = ANY(%s)", (inv_ids,))
                     cur.execute("DELETE FROM idempotency_keys WHERE key LIKE 'test-%'")
                     cur.execute("DELETE FROM daily_product_sales WHERE stock_code = '10002' AND sale_date >= '2026-01-01'")
+                    cur.execute("UPDATE products SET current_stock = GREATEST(current_stock, 100) WHERE stock_code = '10002'")
         except Exception:
             pass
         cls.client_context.__exit__(None, None, None)

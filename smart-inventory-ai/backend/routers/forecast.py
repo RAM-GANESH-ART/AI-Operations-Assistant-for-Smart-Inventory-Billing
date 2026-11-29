@@ -160,11 +160,24 @@ def _build_daily_series(
     """
     from datetime import date
 
-    recent_rows = rows[-7:] if rows else []
+    today = date.today()
+    is_current_store = bool(rows) and (today - rows[-1][0]).days <= 30
+
+    if is_current_store:
+        anchor_date = max(today, rows[-1][0])
+        sales_by_date = {d: float(u) for d, u in rows}
+        recent_rows = [
+            (anchor_date - timedelta(days=offset), sales_by_date.get(anchor_date - timedelta(days=offset), 0.0))
+            for offset in range(6, -1, -1)
+        ]
+    else:
+        anchor_date = rows[-1][0] if rows else today
+        recent_rows = rows[-7:] if rows else []
+
     past_7_days = [
         DailySeriesPoint(
             date=str(d),
-            label=d.strftime("%b %d"),
+            label=(f"Today ({d.day})" if is_current_store and d == today else d.strftime("%b %d")),
             value=round(float(u), 2),
         )
         for d, u in recent_rows
@@ -186,7 +199,7 @@ def _build_daily_series(
     if store_overall <= 0:
         store_overall = 1.0
 
-    start_date = (rows[-1][0] + timedelta(days=1)) if rows else date.today()
+    start_date = (anchor_date + timedelta(days=1)) if rows else today
     raw_weights: list[float] = []
     target_dates: list[date] = []
 
