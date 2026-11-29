@@ -59,6 +59,7 @@ CREATE TABLE users (
 CREATE TABLE products (
     stock_code VARCHAR(30) PRIMARY KEY,
     product_name TEXT NOT NULL,
+    category VARCHAR(50),
     unit_price NUMERIC(10, 2) NOT NULL DEFAULT 0.00 CHECK (unit_price >= 0),
     current_stock INTEGER NOT NULL DEFAULT 0 CHECK (current_stock >= 0),
     minimum_stock INTEGER NOT NULL DEFAULT 10 CHECK (minimum_stock >= 0),

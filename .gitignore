@@ -9,6 +9,7 @@ __pycache__/
 
 # Environment & IDE
 .env
+.env.local
 .venv
 env/
 venv/
@@ -24,3 +25,5 @@ smart-inventory-ai/services/backups/
 smart-inventory-ai/database/backups/
 *seed*.py
 prototype/
+.neon
+.env.local

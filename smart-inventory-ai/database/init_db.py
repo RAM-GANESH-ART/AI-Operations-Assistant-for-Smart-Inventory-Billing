@@ -16,11 +16,24 @@ PROJECT_DIR = DB_DIR.parent
 if str(DB_DIR) not in sys.path:
     sys.path.insert(0, str(DB_DIR))
 
-from connection import DB_HOST, DB_NAME, DB_PASSWORD, DB_PORT, DB_USER, get_connection
+from typing import Optional
+from connection import (
+    DATABASE_URL,
+    DATABASE_URL_UNPOOLED,
+    DB_HOST,
+    DB_NAME,
+    DB_PASSWORD,
+    DB_PORT,
+    DB_USER,
+    get_connection,
+)
 
 
 def create_database_if_not_exists() -> None:
     """Connect to default 'postgres' database and create target database if needed."""
+    if DATABASE_URL_UNPOOLED or DATABASE_URL:
+        print("Using managed DATABASE_URL (skipping CREATE DATABASE).")
+        return
     print(f"Connecting to PostgreSQL server at {DB_HOST}:{DB_PORT} as {DB_USER}...")
     conn = psycopg2.connect(
         dbname="postgres",
@@ -54,7 +67,7 @@ def apply_schema(schema_file: Optional[Path] = None) -> None:
     print(f"Applying schema from {schema_path.name} to '{DB_NAME}'...")
     sql_script = schema_path.read_text(encoding="utf-8")
 
-    with get_connection() as conn:
+    with get_connection(unpooled=True) as conn:
         with conn.cursor() as cur:
             cur.execute(sql_script)
 
