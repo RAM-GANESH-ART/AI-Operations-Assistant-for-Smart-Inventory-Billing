@@ -1,5 +1,6 @@
 # AI Operations Assistant for Smart Inventory & Billing (`SmartStock AI`)
 > **GLA University – Semester 3 Main Project**  
+> **Live Demo**: [https://stockcast-ai.vercel.app](https://stockcast-ai.vercel.app)  
 > **Domain**: Retail Demand Forecasting, Smart Inventory Optimization & Point-of-Sale Operations  
 > **Tech Stack**: React 19 + TypeScript + Vite + Chart.js • FastAPI + Uvicorn • LightGBM (`LGBM-B2C-TWEEDIE-V2`) • PostgreSQL 16  
 > **Target**: 7-Day Forward Product Demand (`Future7DayDemand` in units)
