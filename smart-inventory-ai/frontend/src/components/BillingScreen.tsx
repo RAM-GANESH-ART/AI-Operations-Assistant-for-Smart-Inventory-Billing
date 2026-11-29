@@ -15,14 +15,14 @@ interface BillingScreenProps {
 }
 
 const CATEGORIES = [
-  { id: 'all', label: 'All Items', emoji: '📦' },
-  { id: 'Grocery', label: 'Grocery', emoji: '🌾' },
-  { id: 'Dairy', label: 'Dairy', emoji: '🥛' },
-  { id: 'Beverages', label: 'Beverages', emoji: '🥤' },
-  { id: 'Snacks', label: 'Snacks', emoji: '🍪' },
-  { id: 'Personal', label: 'Personal Care', emoji: '🧴' },
-  { id: 'Bakery', label: 'Bakery', emoji: '🍞' },
-  { id: 'Household', label: 'Household', emoji: '🧼' },
+  { id: 'all', label: 'All Items' },
+  { id: 'Grocery', label: 'Grocery' },
+  { id: 'Dairy', label: 'Dairy' },
+  { id: 'Beverages', label: 'Beverages' },
+  { id: 'Snacks', label: 'Snacks' },
+  { id: 'Personal', label: 'Personal Care' },
+  { id: 'Bakery', label: 'Bakery' },
+  { id: 'Household', label: 'Household' },
 ];
 
 export const BillingScreen: React.FC<BillingScreenProps> = ({
@@ -221,7 +221,7 @@ export const BillingScreen: React.FC<BillingScreenProps> = ({
                 className={`pos-cat-chip${selectedCategory.toLowerCase() === cat.id.toLowerCase() ? ' active' : ''}`}
                 onClick={() => handleCategoryClick(cat.id)}
               >
-                <span>{cat.emoji}</span> {cat.label}
+                {cat.label}
               </button>
             ))}
           </div>
@@ -324,8 +324,8 @@ export const BillingScreen: React.FC<BillingScreenProps> = ({
                       >
                         <span>
                           {selectedCategory === 'all'
-                            ? `📦 All Products (${filteredSuggestions.length})`
-                            : `${CATEGORIES.find((c) => c.id.toLowerCase() === selectedCategory.toLowerCase())?.emoji || '🏷️'} ${
+                            ? `All Products (${filteredSuggestions.length})`
+                            : `${
                                 CATEGORIES.find((c) => c.id.toLowerCase() === selectedCategory.toLowerCase())?.label || selectedCategory
                               } Products (${filteredSuggestions.length})`}
                         </span>
@@ -349,30 +349,27 @@ export const BillingScreen: React.FC<BillingScreenProps> = ({
                               background: cartQty > 0 ? 'rgba(59, 130, 246, 0.08)' : undefined,
                             }}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                              <span style={{ fontSize: '20px' }}>{p.emoji || '📦'}</span>
-                              <div>
-                                <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '13px' }}>
-                                  {p.product_name}
-                                  {cartQty > 0 && (
-                                    <span
-                                      style={{
-                                        marginLeft: '8px',
-                                        background: 'var(--blue)',
-                                        color: '#fff',
-                                        fontSize: '9.5px',
-                                        fontWeight: 700,
-                                        padding: '1px 5px',
-                                        borderRadius: '8px',
-                                      }}
-                                    >
-                                      ×{cartQty} in cart
-                                    </span>
-                                  )}
-                                </div>
-                                <div style={{ fontSize: '11px', color: 'var(--blue)', fontFamily: 'monospace' }}>
-                                  {p.stock_code} • <span style={{ color: 'var(--text-muted)' }}>{p.category || 'General'}</span>
-                                </div>
+                            <div>
+                              <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '13px' }}>
+                                {p.product_name}
+                                {cartQty > 0 && (
+                                  <span
+                                    style={{
+                                      marginLeft: '8px',
+                                      background: 'var(--blue)',
+                                      color: '#fff',
+                                      fontSize: '9.5px',
+                                      fontWeight: 700,
+                                      padding: '1px 5px',
+                                      borderRadius: '8px',
+                                    }}
+                                  >
+                                    ×{cartQty} in cart
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ fontSize: '11px', color: 'var(--blue)', fontFamily: 'monospace' }}>
+                                {p.stock_code} • <span style={{ color: 'var(--text-muted)' }}>{p.category || 'General'}</span>
                               </div>
                             </div>
                             <div style={{ textAlign: 'right' }}>
