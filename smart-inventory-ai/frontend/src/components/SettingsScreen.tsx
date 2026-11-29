@@ -11,13 +11,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onShowToast }) =
   const [address, setAddress] = useState('123, Main Street, Chennai');
   const [gst, setGst] = useState('33ABCDE1234F1Z5');
 
-  const [lowStock, setLowStock] = useState(true);
-  const [expiry, setExpiry] = useState(true);
-  const [dailySales, setDailySales] = useState(true);
-  const [reorderNotif, setReorderNotif] = useState(true);
-  const [aiForecasting, setAiForecasting] = useState(true);
-  const [autoReorder, setAutoReorder] = useState(true);
-
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     onShowToast('Store settings and operational parameters saved!', 'success');
@@ -32,7 +25,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onShowToast }) =
         </div>
       </div>
 
-      <div className="settings-grid">
+      <div className="settings-grid" style={{ gridTemplateColumns: '1fr', maxWidth: '640px' }}>
         <form onSubmit={handleSave} className="card settings-card">
           <h3>Store Information</h3>
           <div className="form-group" style={{ marginBottom: '10px' }}>
@@ -89,36 +82,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onShowToast }) =
             Save Changes
           </button>
         </form>
-
-        <div className="card settings-card">
-          <h3>Notifications</h3>
-          <div className="toggle-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-            <span>Low Stock Alerts</span>
-            <input type="checkbox" checked={lowStock} onChange={(e) => setLowStock(e.target.checked)} />
-          </div>
-          <div className="toggle-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-            <span>Expiry Alerts</span>
-            <input type="checkbox" checked={expiry} onChange={(e) => setExpiry(e.target.checked)} />
-          </div>
-          <div className="toggle-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-            <span>Daily Sales Summary</span>
-            <input type="checkbox" checked={dailySales} onChange={(e) => setDailySales(e.target.checked)} />
-          </div>
-          <div className="toggle-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-            <span>Reorder Recommendations</span>
-            <input type="checkbox" checked={reorderNotif} onChange={(e) => setReorderNotif(e.target.checked)} />
-          </div>
-
-          <h3 style={{ marginTop: '1.5rem', marginBottom: '8px' }}>AI &amp; Forecasting</h3>
-          <div className="toggle-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-            <span>Enable AI Demand Forecasting</span>
-            <input type="checkbox" checked={aiForecasting} onChange={(e) => setAiForecasting(e.target.checked)} />
-          </div>
-          <div className="toggle-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0' }}>
-            <span>Auto Reorder Suggestions</span>
-            <input type="checkbox" checked={autoReorder} onChange={(e) => setAutoReorder(e.target.checked)} />
-          </div>
-        </div>
       </div>
     </section>
   );
