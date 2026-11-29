@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../services/api';
-import { ReorderItem, ScreenId } from '../types';
+import { ReorderItem } from '../types';
 
 interface ReorderScreenProps {
   onNavigateToForecast: (sku: string) => void;
@@ -21,7 +21,7 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
   const fetchRecommendations = async () => {
     try {
       setLoading(true);
-      const res = await api.getReorderRecommendations({ limit: 50 });
+      const res = await api.getReorderRecommendations({ limit: 100 });
       setItems(res.items);
       setSummary(res.summary);
     } catch (e: any) {
@@ -73,26 +73,55 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
     onShowToast('Reorder CSV downloaded successfully', 'success');
   };
 
-  const filtered = items.filter((it) => {
-    if (priorityFilter === 'High') {
-      return it.stock_status === 'CRITICAL' || it.stock_status === 'OUT_OF_STOCK';
+  const getPriority = (it: ReorderItem): 'High' | 'Medium' | 'Low' => {
+    if (
+      it.stock_status === 'CRITICAL' ||
+      it.stock_status === 'OUT_OF_STOCK' ||
+      it.available_stock < it.predicted_7day_demand
+    ) {
+      return 'High';
     }
-    if (priorityFilter === 'Medium') {
-      return it.stock_status === 'REORDER_REQUIRED';
+    if (it.stock_status === 'REORDER_REQUIRED') {
+      return 'Medium';
+    }
+    return 'Low';
+  };
+
+  const filtered = items.filter((it) => {
+    const prio = getPriority(it);
+    if (priorityFilter !== 'all' && prio !== priorityFilter) {
+      return false;
+    }
+    if (
+      categoryFilter !== 'all' &&
+      (!it.category || it.category.toLowerCase() !== categoryFilter.toLowerCase())
+    ) {
+      return false;
     }
     return true;
   });
 
-  const reorderCount = items.filter((it) => it.recommended_reorder_qty > 0).length;
+  const itemsToReorder = items.filter((it) => it.recommended_reorder_qty > 0);
+  const reorderCount = itemsToReorder.length;
   const criticalCount = (summary.CRITICAL || 0) + (summary.OUT_OF_STOCK || 0);
-  const estCost = items.reduce((sum, it) => sum + it.recommended_reorder_qty * 45, 0);
+  const estCost = Math.round(
+    items.reduce((sum, it) => {
+      const qty = overrides[it.stock_code] !== undefined ? overrides[it.stock_code] : it.recommended_reorder_qty;
+      return sum + qty * (it.unit_price ?? 0);
+    }, 0)
+  );
+  const categoriesInvolved = new Set(
+    itemsToReorder.map((it) => it.category).filter(Boolean)
+  ).size;
 
   return (
     <section className="screen active" id="screen-reorder">
       <div className="screen-header">
         <div>
           <h1>Smart Reorder Recommendations</h1>
-          <p className="screen-subtitle">Suggested purchase quantities based on predicted demand</p>
+          <p className="screen-subtitle">
+            Suggested purchase quantities based on predicted demand {loading ? '…' : `(${items.length} active SKUs)`}
+          </p>
         </div>
       </div>
 
@@ -103,7 +132,7 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
             <path d="M20 7l-8-4-8 4v10l8 4 8-4V7z" stroke="currentColor" strokeWidth="1.8" fill="none" />
           </svg>
           <div>
-            <span className="rkpi-val" id="reorder-kpi-count">{reorderCount || 14}</span>
+            <span className="rkpi-val" id="reorder-kpi-count">{reorderCount}</span>
             <span className="rkpi-label">Items to Reorder</span>
           </div>
         </div>
@@ -113,7 +142,7 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
             <path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
           <div>
-            <span className="rkpi-val" id="reorder-kpi-cost">₹{estCost.toLocaleString('en-IN') || '42,500'}</span>
+            <span className="rkpi-val" id="reorder-kpi-cost">₹{estCost.toLocaleString('en-IN')}</span>
             <span className="rkpi-label">Est. Reorder Cost</span>
           </div>
         </div>
@@ -123,7 +152,7 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
             <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" stroke="currentColor" strokeWidth="1.8" fill="none" />
           </svg>
           <div>
-            <span className="rkpi-val" id="reorder-kpi-critical">{criticalCount || 3}</span>
+            <span className="rkpi-val" id="reorder-kpi-critical">{criticalCount}</span>
             <span className="rkpi-label">Critical (&lt; 7d Stock)</span>
           </div>
         </div>
@@ -134,7 +163,7 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
             <path d="M3 20v-2a6 6 0 0112 0v2" stroke="currentColor" strokeWidth="1.8" fill="none" />
           </svg>
           <div>
-            <span className="rkpi-val" id="reorder-kpi-categories">5</span>
+            <span className="rkpi-val" id="reorder-kpi-categories">{categoriesInvolved}</span>
             <span className="rkpi-label">Categories Involved</span>
           </div>
         </div>
@@ -149,8 +178,9 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
           onChange={(e) => setPriorityFilter(e.target.value)}
         >
           <option value="all">All Priorities</option>
-          <option value="High">Critical (Stockout &lt; 7 Days)</option>
+          <option value="High">High (Critical / Below Forecast)</option>
           <option value="Medium">Medium (Reorder Recommended)</option>
+          <option value="Low">Low (Healthy Buffer)</option>
         </select>
 
         <select
@@ -190,7 +220,13 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
             {filtered.map((item) => {
               const hasOverride = overrides[item.stock_code] !== undefined;
               const daysLeft = Math.max(0, Math.round(item.available_stock / (item.predicted_7day_demand / 7 || 1)));
-              const isCrit = item.stock_status === 'CRITICAL' || item.stock_status === 'OUT_OF_STOCK';
+              const prio = getPriority(item);
+              const badgeClass =
+                prio === 'High'
+                  ? 'badge-critical'
+                  : prio === 'Medium'
+                    ? 'badge-reorder'
+                    : 'badge-healthy';
 
               return (
                 <tr key={item.stock_code}>
@@ -218,10 +254,10 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
                       title="Shop owner override quantity (SRS FR-2.5)"
                     />
                   </td>
-                  <td>{daysLeft}d</td>
+                  <td>{item.predicted_7day_demand < 0.1 ? '90d+' : `${daysLeft}d`}</td>
                   <td>
-                    <span className={`badge ${isCrit ? 'badge-critical' : 'badge-reorder'}`}>
-                      {isCrit ? 'High' : 'Medium'}
+                    <span className={`badge ${badgeClass}`}>
+                      {prio}
                     </span>
                   </td>
                   <td>

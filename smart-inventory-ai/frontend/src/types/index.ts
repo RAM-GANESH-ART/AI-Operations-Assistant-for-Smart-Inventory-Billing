@@ -138,6 +138,8 @@ export type StockStatus =
 export interface ReorderItem {
   stock_code: string;
   product_name: string;
+  category?: string | null;
+  unit_price?: number;
   current_stock: number;
   reserved_stock: number;
   available_stock: number;

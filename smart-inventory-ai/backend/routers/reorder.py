@@ -26,6 +26,8 @@ _engine = ReorderRecommendationEngine(default_lead_time_days=3)
 class ReorderItemOut(BaseModel):
     stock_code: str
     product_name: str
+    category: Optional[str] = None
+    unit_price: float = 0.0
     current_stock: int
     reserved_stock: int
     available_stock: int
@@ -70,7 +72,7 @@ def get_reorder_recommendations(
             cur.execute("""
                 SELECT stock_code, product_name, current_stock, minimum_stock,
                        safety_stock, reserved_stock, unit_price, lead_time_days,
-                       max_capacity
+                       max_capacity, category
                 FROM products
                 WHERE is_active = TRUE
                 ORDER BY (current_stock - reserved_stock) ASC
@@ -93,6 +95,7 @@ def get_reorder_recommendations(
             lead_time_days=row[7],
             max_capacity=row[8],
         )
+        category_val = row[9]
 
         # Get prediction from ML model if available
         predicted = None
@@ -119,6 +122,8 @@ def get_reorder_recommendations(
             ReorderItemOut(
                 stock_code=rec.stock_code,
                 product_name=rec.product_name,
+                category=category_val,
+                unit_price=float(row[6]),
                 current_stock=rec.current_stock,
                 reserved_stock=rec.reserved_stock,
                 available_stock=rec.available_stock,
