@@ -91,7 +91,7 @@ def list_products(
                        category
                 FROM products
                 WHERE {where_clause}
-                ORDER BY CASE WHEN category IS NOT NULL THEN 0 ELSE 1 END, stock_code
+                ORDER BY CASE WHEN stock_code ~ '^[A-Z]{2}[0-9]' THEN 0 ELSE 1 END, stock_code
                 LIMIT %s OFFSET %s
             """, params + [page_size, offset])
 

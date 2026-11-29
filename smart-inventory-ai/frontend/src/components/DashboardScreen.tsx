@@ -9,7 +9,10 @@ interface DashboardScreenProps {
   onNavigate: (screen: ScreenId) => void;
 }
 
-const CATEGORY_PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899'];
+const CATEGORY_PALETTE = [
+  '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899',
+  '#ef4444', '#14b8a6', '#f97316', '#6366f1', '#84cc16', '#a855f7',
+];
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) => {
   const [data, setData] = useState<DashboardResponse | null>(null);
@@ -368,7 +371,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
         <div className="min-chart-card">
           <div className="min-chart-header">
             <span className="min-chart-title">Products by Category</span>
-            <span className="min-pill-badge">{categorizedTotal} Categorized</span>
+            <span className="min-pill-badge">{categorizedTotal} Products</span>
           </div>
           <div className="min-chart-body min-donut-body">
             <canvas ref={donutRef} id="stockCategoryCanvas"></canvas>
