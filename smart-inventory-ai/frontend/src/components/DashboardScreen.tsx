@@ -18,6 +18,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [topProducts, setTopProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const todayFormatted = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
 
   const barRef = useRef<HTMLCanvasElement>(null);
   const donutRef = useRef<HTMLCanvasElement>(null);
@@ -219,13 +227,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
     total_products: 0,
     total_inventory_value: 0,
     total_revenue: 0,
+    today_revenue: 0,
     critical_stock_count: 0,
     out_of_stock_count: 0,
     low_stock_count: 0,
   };
 
-  const subtotalRevenue = Math.round((summary.total_revenue / 1.05) * 100) / 100;
-  const gstCollected = Math.round((summary.total_revenue - subtotalRevenue) * 100) / 100;
+  const todaySales = summary.today_revenue ?? 0;
+  const todaySubtotal = Math.round((todaySales / 1.05) * 100) / 100;
+  const todayGstCollected = Math.round((todaySales - todaySubtotal) * 100) / 100;
   const activeAlerts = (data?.top_alerts?.length ?? 0) || (summary.critical_stock_count + summary.out_of_stock_count);
 
   return (
@@ -236,12 +246,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
           <h1>Dashboard</h1>
           <p className="screen-subtitle">Overview of your inventory operations</p>
         </div>
-        <div className="date-badge" id="dashboard-date-badge" title="Live Store System Date">
+        <div className="date-badge" id="dashboard-date-badge" title={`Live Store Calendar Date: ${now.toLocaleDateString('en-IN')}`}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
             <rect x="3" y="4" width="18" height="18" rx="2" stroke="currentColor" strokeWidth="2" fill="none" />
             <path d="M16 2v4M8 2v4M3 10h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
-          <span id="dashboard-date-text">Today</span>
+          <span id="dashboard-date-text">Today · {todayFormatted}</span>
         </div>
       </div>
 
@@ -287,15 +297,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
           </div>
         </div>
 
-        {/* 3. Total Sales Revenue */}
+        {/* 3. Today's Sales Revenue */}
         <div
           className="min-kpi-card"
           id="kpi-card-sales"
-          title="Total Store Sales Revenue"
+          title="Today's Store Sales Revenue"
           onClick={() => onNavigate('transactions')}
         >
           <div className="min-kpi-top">
-            <span className="min-kpi-label">TOTAL SALES</span>
+            <span className="min-kpi-label">TODAY&apos;S SALES</span>
             <div className="min-kpi-icon teal">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
                 <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -304,15 +314,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
             </div>
           </div>
           <div className="min-kpi-value" id="kpi-total-profit">
-            ₹{summary.total_revenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            ₹{todaySales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
         </div>
 
-        {/* 4. GST Collected */}
+        {/* 4. Today's GST Collected */}
         <div
           className="min-kpi-card"
           id="kpi-card-gst"
-          title="Total GST Collected (5%)"
+          title="Today's GST Collected (5%)"
           onClick={() => onNavigate('transactions')}
         >
           <div className="min-kpi-top">
@@ -327,7 +337,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavigate }) 
             </div>
           </div>
           <div className="min-kpi-value" id="kpi-gst-collected">
-            ₹{gstCollected.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            ₹{todayGstCollected.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
         </div>
 

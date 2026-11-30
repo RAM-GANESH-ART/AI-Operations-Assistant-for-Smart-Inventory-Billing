@@ -25,6 +25,8 @@ class DashboardSummary(BaseModel):
     total_inventory_value: float
     total_invoices: int
     total_revenue: float
+    today_invoices: int = 0
+    today_revenue: float = 0.0
     daily_sales_records: int
     model_loaded: bool
 
@@ -106,14 +108,21 @@ def get_dashboard_summary():
             total_units = inv[0]
             total_value = float(inv[1])
 
-            # Invoice and revenue totals
+            # Invoice and revenue totals (all-time + today's live sales)
             cur.execute("""
-                SELECT COUNT(*), COALESCE(SUM(total_amount), 0)
-                FROM invoices WHERE status = 'PAID';
+                SELECT
+                    COUNT(*)::int,
+                    COALESCE(SUM(total_amount), 0),
+                    COUNT(*) FILTER (WHERE invoice_date::date = CURRENT_DATE)::int,
+                    COALESCE(SUM(total_amount) FILTER (WHERE invoice_date::date = CURRENT_DATE), 0)
+                FROM invoices
+                WHERE status = 'PAID';
             """)
             billing = cur.fetchone()
             total_invoices = billing[0]
             total_revenue = float(billing[1])
+            today_invoices = billing[2]
+            today_revenue = float(billing[3])
 
             # Daily sales records count
             cur.execute("SELECT COUNT(*) FROM daily_product_sales;")
@@ -181,6 +190,8 @@ def get_dashboard_summary():
         total_inventory_value=total_value,
         total_invoices=total_invoices,
         total_revenue=total_revenue,
+        today_invoices=today_invoices,
+        today_revenue=today_revenue,
         daily_sales_records=daily_sales_records,
         model_loaded="model" in ml_model,
     )

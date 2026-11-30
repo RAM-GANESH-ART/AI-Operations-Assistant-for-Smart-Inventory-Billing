@@ -172,6 +172,8 @@ export interface DashboardSummary {
   total_inventory_value: number;
   total_invoices: number;
   total_revenue: number;
+  today_invoices?: number;
+  today_revenue?: number;
   daily_sales_records: number;
   model_loaded: boolean;
 }
