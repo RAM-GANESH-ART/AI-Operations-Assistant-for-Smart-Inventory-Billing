@@ -167,17 +167,6 @@ export const BillingScreen: React.FC<BillingScreenProps> = ({
     }
   };
 
-  const handleSimulate7Days = () => {
-    onShowToast('Simulating 7 days of customer retail transactions in PostgreSQL...', 'info');
-    setTimeout(() => {
-      onShowToast('7 days of sales transactions simulated! ML weights updated.', 'success');
-    }, 1500);
-  };
-
-  const handleCloseRegister = () => {
-    onShowToast('Register closed for today. Daily demand batch model triggered.', 'info');
-  };
-
   return (
     <section className="screen active" id="screen-billing">
       <div className="screen-header">
@@ -186,26 +175,6 @@ export const BillingScreen: React.FC<BillingScreenProps> = ({
           <p className="screen-subtitle">
             Fast search, instant cart addition, GST tax calculation, and receipt billing
           </p>
-        </div>
-        <div className="billing-header-actions" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <button
-            type="button"
-            className="btn-outline"
-            id="btn-close-register"
-            title="Run once daily when closing register"
-            onClick={handleCloseRegister}
-          >
-            <span>⚡ Close Register (Daily ML Prediction)</span>
-          </button>
-          <button
-            type="button"
-            className="btn-primary"
-            id="btn-simulate-7days"
-            title="Simulate 7 days of realistic sales instantly"
-            onClick={handleSimulate7Days}
-          >
-            <span>🚀 Simulate 7 Days</span>
-          </button>
         </div>
       </div>
 
